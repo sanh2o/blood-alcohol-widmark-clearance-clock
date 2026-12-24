@@ -1,0 +1,83 @@
+<!doctype html><html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Calculator · Widmark Zero-Order Ethanol Clearance Clock</title>
+<meta name="description" content="Dial standard drinks, body weight (kg), and body-water factor r">
+<link rel="stylesheet" href="css/site.css">
+</head><body>
+<header class="mast"><div class="in"></div></header>
+<main class="wrap">
+<section class="hero" style="padding-bottom:0">
+  <div class="kicker">Interactive Lab · #448 · Strange medicine, senses, sleep &amp; human oddities</div>
+  <h1>Dial standard drinks, body weight (kg), and body-water factor r</h1>
+</section>
+<div class="calc">
+  <aside class="card side">
+<div class="ctl"><label>Standard drinks (14 g) <span class="v" id="l-n"></span></label><input id="r-n" type="range" min="1" max="8" step="0.5" value="3"></div>
+<div class="ctl"><label>Body weight (kg) <span class="v" id="l-w"></span></label><input id="r-w" type="range" min="45" max="120" step="5" value="70"></div>
+<div class="ctl"><label>Widmark r factor <span class="v" id="l-r"></span></label><select id="r-r"><option value="0.68" selected>0.68 (higher body water)</option><option value="0.55">0.55 (lower body water)</option></select></div>
+  </aside>
+  <section>
+    <div class="kpis" id="ck" style="margin-bottom:16px"></div>
+    <div class="card panel">
+      <h3 id="cc-title">BAC (%) zero-order clearance clock (hours since first drink)</h3>
+      <div id="cc"></div>
+      <p class="small" style="margin:8px 0 0;color:var(--ink2)" id="cc-note"></p>
+    </div>
+  </section>
+</div>
+</main>
+<footer><div class="in"></div></footer>
+<script type="module">
+import { COL, fmt, svg, text, scale, nice, ticks, hover, clear, renderChrome } from './js/kit.js';
+import { peakBac, bacAtHour, hoursToZero } from './js/model.js';
+renderChrome({"brandMain": "β ≈ 0.015%/h", "brandSub": "Widmark BAC Clock", "repo": "https://github.com/sanh2o/blood-alcohol-widmark-clearance-clock", "tabs": [["home", "index.html", "Overview"], ["calc", "calculator.html", "Calculator"], ["meth", "methods.html", "Methods"]], "active": "calc", "footerHtml": "<span>Zero-LLM browser math · URL-synced parameters</span><span>MIT License</span>"});
+const data = await (await fetch('./data/study.json')).json();
+const params = new URLSearchParams(location.search);
+document.querySelectorAll('input[type="range"],select').forEach((el, i) => {
+  const key = el.id || `p${i}`;
+  if (params.has(key)) {
+    const v = params.get(key);
+    if (el.tagName === 'SELECT') {
+      if ([...el.options].some((o) => o.value === v)) el.value = v;
+    } else if (Number.isFinite(Number(v))) {
+      const num = Number(v);
+      const lo = el.min === '' ? -Infinity : Number(el.min);
+      const hi = el.max === '' ? Infinity : Number(el.max);
+      el.value = String(Math.min(hi, Math.max(lo, num)));
+    }
+  }
+});
+const rn = document.getElementById('r-n'), rw = document.getElementById('r-w'), rr = document.getElementById('r-r');
+function render() {
+  const n = +rn.value, w = +rw.value, r = +rr.value;
+  const pk = peakBac(n, w, r), tz = hoursToZero(n, w, r), t03 = Math.max(0, (pk - 0.03) / 0.015);
+  document.getElementById('l-n').textContent = `${n.toFixed(1)}`;
+  document.getElementById('l-w').textContent = `${w} kg`;
+  document.getElementById('l-r').textContent = `${r.toFixed(2)}`;
+  document.getElementById('ck').innerHTML = `<div class="kpi ${pk > 0.08 ? 'bad' : 'warn'}"><b>${fmt.n(pk, 3)}%</b><span>Peak BAC (est.)</span></div><div class="kpi"><b>${fmt.n(tz, 1)} h</b><span>Hours to 0.00%</span></div><div class="kpi warn"><b>${fmt.n(t03, 1)} h</b><span>To pass 0.03%</span></div><div class="kpi"><b>0.015%/h</b><span>Linear liver rate</span></div>`;
+  document.getElementById('cc-note').textContent = `Educational estimate only — never rely on calculators to decide whether to drive!`;
+  const host = clear(document.getElementById('cc')), W = 560, H = 195, maxH = Math.max(6, Math.ceil(tz + 1));
+  const sx = scale(0, maxH, 48, W - 24), sy = scale(0, Math.max(0.12, pk * 1.15), 160, 20);
+  const g = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart' }, host);
+  svg('line', { x1: 48, x2: W - 24, y1: sy(0.03), y2: sy(0.03), stroke: COL.terra, 'stroke-dasharray': '4,3', 'stroke-width': 1.2 }, g);
+  const pts = [0, tz, maxH].map((h, i) => `${i ? 'L' : 'M'}${sx(h)},${sy(bacAtHour(n, h, w, r))}`);
+  svg('path', { d: pts.join(' '), fill: 'none', stroke: COL.teal, 'stroke-width': 2.5 }, g);
+  svg('circle', { cx: sx(0), cy: sy(pk), r: 5, fill: COL.terra, stroke: '#F2EFE8', 'stroke-width': 1.5 }, g);
+  [0, Math.round(maxH / 2), maxH].forEach(h => text(g, sx(h), 180, `${h}h`, { 'text-anchor': 'middle', 'font-size': 9.5 }));
+}
+[rn, rw, rr].forEach(e => { e.addEventListener('input', render); e.addEventListener('change', render); });
+render();
+;(() => {
+  const sync = () => {
+    const qs = new URLSearchParams();
+    document.querySelectorAll('input[type="range"],select').forEach((el, i) => qs.set(el.id || `p${i}`, el.value));
+    if ([...qs.keys()].length) history.replaceState(null, '', `?${qs.toString()}`);
+  };
+  document.querySelectorAll('input[type="range"],select').forEach((el) => {
+    el.addEventListener('input', sync);
+    el.addEventListener('change', sync);
+  });
+})();
+</script>
+</body></html>

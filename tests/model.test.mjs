@@ -1,0 +1,21 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { peakBac, bacAtHour, hoursToZero } from '../web/js/model.js';
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const data = JSON.parse(fs.readFileSync(path.join(root, 'web/data/study.json'), 'utf8'));
+
+test('0 drinks = 0 BAC and 0 h', () => { assert.equal(peakBac(0, 70), 0); assert.equal(hoursToZero(0, 70), 0); });
+test('4 drinks in 70 kg male ~0.118%', () => { const b = peakBac(4, 70, 0.68); assert.ok(b > 0.11 && b < 0.13); });
+test('4 drinks clears in ~7.8 hours', () => { const t = hoursToZero(4, 70, 0.68, 0.015); assert.ok(t > 7.2 && t < 8.5); });
+test('linear drop: 2 h drops exactly 0.03%', () => assert.ok(Math.abs((peakBac(4, 70) - bacAtHour(4, 2, 70)) - 0.03) < 1e-9));
+test('BAC never goes negative', () => assert.equal(bacAtHour(2, 20, 70), 0));
+test('lower r (0.55) produces higher peak BAC', () => assert.ok(peakBac(3, 60, 0.55) > peakBac(3, 60, 0.68)));
+test('heavier body weight lowers peak BAC', () => assert.ok(peakBac(3, 95, 0.68) < peakBac(3, 60, 0.68)));
+test('doubling drinks doubles peak BAC', () => assert.ok(Math.abs(peakBac(4, 70) / peakBac(2, 70) - 2) < 1e-9));
+test('higher beta clears faster', () => assert.ok(hoursToZero(4, 70, 0.68, 0.02) < hoursToZero(4, 70, 0.68, 0.012)));
+test('at hoursToZero, BAC is 0', () => assert.ok(bacAtHour(4, hoursToZero(4, 70, 0.68, 0.015), 70, 0.68, 0.015) < 1e-9));
+test('limits sorted ascending', () => { for (let i = 0; i < 2; i++) assert.ok(data.limits_bac[i].limit < data.limits_bac[i + 1].limit); });
+test('dataset has 3 legal limits', () => assert.equal(data.limits_bac.length, 3));
